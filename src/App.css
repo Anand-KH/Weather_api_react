@@ -804,7 +804,7 @@ input {
   cursor: pointer;
   transition: background .15s ease;
   display: grid;
-  grid-template-columns: 52px 34px 52px 30px minmax(50px, 1fr) 30px;
+  grid-template-columns: 52px 34px 52px 30px minmax(50px, 1fr) 30px 16px;
   align-items: center;
   gap: 10px;
   padding: 7px 6px;
@@ -867,6 +867,23 @@ input {
 .daily-min {
   color: var(--text-muted);
   text-align: right;
+}
+
+/* "›" at the end of each day row: shows the row can be tapped for that day's hours. */
+.daily-chevron {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--text-faint);
+  transition: color .15s ease, transform .15s ease;
+}
+
+.daily-item:hover .daily-chevron {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+.daily-item.is-selected .daily-chevron {
+  color: var(--accent);
 }
 
 .daily-max {
@@ -1163,7 +1180,7 @@ input {
   }
 
   .daily-item {
-    grid-template-columns: 44px 34px 46px 28px minmax(36px, 1fr) 28px;
+    grid-template-columns: 44px 34px 46px 28px minmax(36px, 1fr) 28px 14px;
     gap: 6px;
   }
 

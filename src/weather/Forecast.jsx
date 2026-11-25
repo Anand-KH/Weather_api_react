@@ -2,6 +2,7 @@ import WeatherIcon from './WeatherIcon';
 import { describe } from './codes';
 import { toLocal } from './WeatherCard';
 import HourlyChart from './HourlyChart';
+import Icon from './Icon';
 
 const formatMm = (mm) => `${mm >= 10 ? Math.round(mm) : +mm.toFixed(1)} mm`;
 
@@ -75,6 +76,7 @@ export function DailyForecast({ weather, selectedDay, onSelectDay }) {
                                 />
                             </span>
                             <span className="daily-max">{Math.round(day.max)}°</span>
+                            <span className="daily-chevron" aria-hidden="true"><Icon name="chevron" size={16} /></span>
                         </button>
                     </li>
                 ))}
