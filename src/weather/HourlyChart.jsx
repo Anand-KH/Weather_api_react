@@ -36,7 +36,7 @@ function columnPath(x, y, width, baseline) {
     return `M${left} ${baseline}V${y + r}Q${left} ${y} ${left + r} ${y}H${right - r}Q${right} ${y} ${right} ${y + r}V${baseline}Z`;
 }
 
-function HourlyChart({ hours, offset }) {
+function HourlyChart({ hours, offset, startsNow = true }) {
     const wrapRef = useRef(null);
     const width = useWidth(wrapRef);
     const [active, setActive] = useState(null);
@@ -45,7 +45,7 @@ function HourlyChart({ hours, offset }) {
     const plotW = Math.max(width - PAD_X * 2, 1);
     const step = n > 1 ? plotW / (n - 1) : plotW;
     const x = (i) => PAD_X + i * step;
-    const timeLabel = (i) => (i === 0 ? 'Now' : formatLocalTime(hours[i].time, offset));
+    const timeLabel = (i) => (i === 0 && startsNow ? 'Now' : formatLocalTime(hours[i].time, offset));
 
     // Temperature scale
     const temps = hours.map((hour) => hour.temp);

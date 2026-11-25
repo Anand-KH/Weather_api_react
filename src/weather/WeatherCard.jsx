@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Icon from './Icon';
 import WeatherIcon from './WeatherIcon';
 import { describe } from './codes';
+import { aqiLevel, uvLevel } from './levels';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
@@ -32,7 +33,7 @@ function SunArc({ sunrise, sunset, now, offset }) {
     const y = 100 - 80 * Math.sin(angle);
     const status = isUp
         ? `${formatDuration(sunset - now)} of daylight left`
-        : progress < 0 ? 'Before sunrise' : 'Sun has set';
+        : progress < 0 ? `Sunrise in ${formatDuration(sunrise - now)}` : 'Sun has set';
 
     return (
         <div className="sun-arc">
@@ -69,15 +70,12 @@ const WET = new Set(['drizzle', 'rain', 'storm', 'snow']);
 const extreme = (hours, key, pickMax) =>
     hours.reduce((best, hour) => ((pickMax ? hour[key] > best[key] : hour[key] < best[key]) ? hour : best), hours[0]);
 
-function uvLevel(uv) {
-    if (uv >= 11) return 'extreme';
-    if (uv >= 8) return 'very high';
-    if (uv >= 6) return 'high';
-    return 'moderate';
-}
+// Minutes from now until a 15-minute slot starts, rounded to 5 (slot values cover the 15 min before `time`).
+const minutesUntil = (slot, now) => Math.max(5, Math.round((slot.time - 900 - now) / 300) * 5);
 
-// Plain-language outlook for the next hours: rain, temperature, wind and (by day) UV.
-function buildOutlook({ now, hourly, offset }) {
+// Plain-language outlook: rain (to the minute for the next 2 hours), temperature, wind,
+// UV by day, air quality when it matters, and how today compares with the usual.
+function buildOutlook({ now, today, hourly, nowcast = [], air, normal, offset }) {
     const at = (hour) => formatLocalTime(hour.time, offset);
     const upcoming = hourly.filter((hour) => hour.time > now.time);
     const next12 = upcoming.slice(0, 12);
@@ -87,8 +85,16 @@ function buildOutlook({ now, hourly, offset }) {
     // Rain
     const isWet = (hour) => hour.chance >= 50 || hour.precipitation >= 0.2;
     const rainingNow = now.precipitation > 0 || WET.has(describe(now.code).kind);
+    const wetSlot = (slot) => slot.precipitation >= 0.1;
     let rain;
-    if (rainingNow) {
+    if (rainingNow && nowcast.length && nowcast.some((slot) => !wetSlot(slot))) {
+        // The 15-minute forecast sees the rain stopping within ~2 hours.
+        const dry = nowcast.find((slot) => !wetSlot(slot));
+        rain = `Rain stopping in about ${minutesUntil(dry, now.time)} min (around ${formatLocalTime(dry.time - 900, offset)})`;
+    } else if (!rainingNow && nowcast.some(wetSlot)) {
+        const wet = nowcast.find(wetSlot);
+        rain = `Rain starting in about ${minutesUntil(wet, now.time)} min (around ${formatLocalTime(wet.time - 900, offset)})`;
+    } else if (rainingNow) {
         const dry = upcoming.find((hour) => !isWet(hour));
         rain = dry ? `Rain should ease around ${at(dry)}` : 'Rain is likely to continue for the next few hours';
     } else {
@@ -128,7 +134,30 @@ function buildOutlook({ now, hourly, offset }) {
         const value = Math.round(strongest.uv);
         lines.push({
             icon: 'sun',
-            text: `UV ${uvLevel(strongest.uv)} (${value}) around ${at(strongest)}` + (value >= 6 ? ' · use sun protection' : '')
+            text: `UV ${uvLevel(strongest.uv).label.toLowerCase()} (${value}) around ${at(strongest)}` +
+                (value >= 6 ? ' · use sun protection' : '')
+        });
+    }
+
+    // Air quality: only mention it when it's (or will be) a concern in the next 12 hours
+    if (air) {
+        const ahead = air.hourly.filter((hour) => hour.time > now.time && hour.time <= now.time + 12 * 3600);
+        const worst = ahead.length ? extreme(ahead, 'aqi', true) : null;
+        if (air.aqi > 100) {
+            lines.push({ icon: 'air', text: `Air quality ${aqiLevel(air.aqi).label.toLowerCase()} (AQI ${air.aqi}) · limit time outdoors` });
+        } else if (worst && worst.aqi > 100) {
+            lines.push({ icon: 'air', text: `Air quality may worsen to ${aqiLevel(worst.aqi).label.toLowerCase()} around ${at(worst)}` });
+        }
+    }
+
+    // Today's high compared with the usual for this time of year
+    if (normal) {
+        const diff = Math.round(today.max - normal.high);
+        lines.push({
+            icon: 'range',
+            text: Math.abs(diff) < 2
+                ? `Today's high of ${Math.round(today.max)}° is about normal for ${normal.period}`
+                : `Today's high is ${Math.abs(diff)}° ${diff > 0 ? 'warmer' : 'cooler'} than usual for ${normal.period}`
         });
     }
 
@@ -203,18 +232,31 @@ function useNow(interval = 30000) {
 }
 
 export function Conditions({ weather, fetchedAt }) {
-    const { now, today } = weather;
+    const { now, today, air } = weather;
     const clock = useNow();
     const windDirection = now.windDeg == null ? '' : ` ${COMPASS[Math.round(now.windDeg / 45) % 8]}`;
+    const uv = uvLevel(now.uv);
+    const aq = air ? aqiLevel(air.aqi) : null;
     const metrics = [
         { label: 'Feels like', value: `${Math.round(now.feelsLike)}°`, icon: 'thermometer' },
         { label: 'Humidity', value: `${now.humidity}%`, icon: 'droplet' },
-        { label: 'Wind', value: `${now.windSpeed.toFixed(1)} m/s${windDirection}`, icon: 'wind' },
+        { label: 'Dew point', value: `${Math.round(now.dewPoint)}°`, icon: 'dew', title: 'Above 20° feels muggy; above 24° oppressive' },
         { label: 'Pressure', value: `${Math.round(now.pressure)} hPa`, icon: 'gauge' },
+        { label: 'Wind', value: `${now.windSpeed.toFixed(1)} m/s${windDirection}`, icon: 'wind', note: `gusts ${Math.round(now.gust)}` },
         { label: 'Visibility', value: now.visibility == null ? '—' : `${(now.visibility / 1000).toFixed(1)} km`, icon: 'eye' },
         { label: 'Cloud cover', value: `${now.cloudCover}%`, icon: 'cloud' },
+        { label: 'UV index', value: `${Math.round(now.uv)}`, icon: 'sun', note: `max ${Math.round(today.uvMax)}`, status: uv },
         { label: 'Rain today', value: formatMm(today.rainSoFar), icon: 'rain', note: 'so far' },
-        { label: 'Rain chance', value: `${today.chanceNext3h}%`, icon: 'umbrella', note: '3h' }
+        { label: 'Rain chance', value: `${today.chanceNext3h}%`, icon: 'umbrella', note: '3h' },
+        {
+            label: 'Air quality',
+            value: air ? `${air.aqi}` : '—',
+            icon: 'air',
+            note: 'AQI',
+            status: aq && { ...aq, label: aq.short ?? aq.label },
+            title: air ? `US AQI ${air.aqi} · PM2.5 ${air.pm25?.toFixed(1)} µg/m³ · PM10 ${air.pm10?.toFixed(1)} µg/m³` : undefined
+        },
+        { label: 'Daylight', value: formatDuration(today.daylight), icon: 'sunrise' }
     ];
 
     return (
@@ -229,13 +271,19 @@ export function Conditions({ weather, fetchedAt }) {
             </div>
             <div className="metrics-grid">
                 {metrics.map((metric) => (
-                    <article className="metric-card" key={metric.label}>
+                    <article className="metric-card" key={metric.label} title={metric.title}>
                         <span className="metric-icon"><Icon name={metric.icon} size={18} /></span>
                         <span className="metric-label">
                             {metric.label}
                             {metric.note && <span className="metric-note"> · {metric.note}</span>}
                         </span>
                         <strong className="metric-value">{metric.value}</strong>
+                        {metric.status && (
+                            <span className="metric-status">
+                                <i className={`status-dot tone-${metric.status.tone}`} aria-hidden="true" />
+                                {metric.status.label}
+                            </span>
+                        )}
                     </article>
                 ))}
             </div>

@@ -21,6 +21,8 @@ function Wheather() {
     const [loading, setLoading] = useState(false);
     const [locating, setLocating] = useState(false);
     const [fetchedAt, setFetchedAt] = useState(null);
+    // Index of the day picked in the 7-day list (null = "next 24 hours").
+    const [selectedDay, setSelectedDay] = useState(null);
     const controllerRef = useRef(null);
     // The place currently shown ({ lat, lon, name, country }), so refreshes reload the same spot.
     const shownRef = useRef(null);
@@ -69,6 +71,8 @@ function Wheather() {
 
             const shown = { ...data, place: { ...data.place, name: place.name, country: place.country } };
             setWeather(shown);
+            // A new place starts on "next 24 hours"; a background refresh keeps the picked day.
+            if (!silent) setSelectedDay(null);
             shownRef.current = { lat: place.lat, lon: place.lon, name: place.name, country: place.country };
             fetchedAtRef.current = Date.now();
             setFetchedAt(fetchedAtRef.current);
@@ -111,6 +115,15 @@ function Wheather() {
             window.removeEventListener('focus', refresh);
         };
     }, [load]);
+
+    // On phones the hourly chart sits above the 7-day list, so bring it into view after picking a day.
+    const selectDay = (index) => {
+        setSelectedDay(index);
+        if (index == null) return;
+        requestAnimationFrame(() => {
+            document.querySelector('.hourly-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+    };
 
     const handleLocate = () => {
         if (!navigator.geolocation) {
@@ -164,11 +177,11 @@ function Wheather() {
                         <div className="dashboard">
                             <div className="dashboard-column">
                                 <CurrentWeather weather={weather} />
-                                <DailyForecast weather={weather} />
+                                <DailyForecast weather={weather} selectedDay={selectedDay} onSelectDay={selectDay} />
                             </div>
                             <div className="dashboard-column">
                                 <Conditions weather={weather} fetchedAt={fetchedAt} />
-                                <HourlyForecast weather={weather} />
+                                <HourlyForecast weather={weather} selectedDay={selectedDay} onClearDay={() => setSelectedDay(null)} />
                             </div>
                         </div>
                     )}

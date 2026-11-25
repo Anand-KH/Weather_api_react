@@ -676,6 +676,31 @@ input {
   color: var(--text-faint);
 }
 
+/* Level label for UV / air quality: a status dot plus text, never colour alone. */
+.metric-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tone-good { background: #0ca30c; }
+.tone-warning { background: #fab219; }
+.tone-serious { background: #ec835a; }
+.tone-critical { background: #d03b3b; }
+
 .metric-value {
   overflow: hidden;
   font-size: 17px;
@@ -765,23 +790,57 @@ input {
   list-style: none;
 }
 
+.daily-list li + li .daily-item {
+  border-top: 1px solid var(--border);
+}
+
 .daily-item {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s ease;
   display: grid;
   grid-template-columns: 52px 34px 52px 30px minmax(50px, 1fr) 30px;
   align-items: center;
   gap: 10px;
-  padding: 7px 0;
-  border-top: 1px solid var(--border);
+  padding: 7px 6px;
   font-variant-numeric: tabular-nums;
 }
 
-.daily-item:first-child {
-  border-top: 0;
-  padding-top: 0;
+.daily-item:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
-.daily-item:last-child {
-  padding-bottom: 0;
+.daily-item:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  outline-offset: 1px;
+}
+
+.daily-item.is-selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.daily-item.is-selected .daily-day {
+  color: var(--accent);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .daily-item .forecast-icon {
