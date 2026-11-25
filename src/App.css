@@ -991,19 +991,28 @@ input {
 
 /* Rain outlook line on the main card */
 .outlook {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 8px 12px;
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  list-style: none;
   border-radius: 12px;
   background: rgba(255, 255, 255, .12);
   color: rgba(255, 255, 255, .92);
   font-size: 14px;
+  line-height: 1.35;
+}
+
+.outlook li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .outlook svg {
   flex: none;
+  margin-top: 1px;
+  opacity: .85;
 }
 
 /* ---------- Motion ---------- */

@@ -66,23 +66,73 @@ function SunArc({ sunrise, sunset, now, offset }) {
 
 const WET = new Set(['drizzle', 'rain', 'storm', 'snow']);
 
-// One plain sentence about rain in the coming hours, from the hourly forecast.
-function rainOutlook({ now, hourly, offset }) {
+const extreme = (hours, key, pickMax) =>
+    hours.reduce((best, hour) => ((pickMax ? hour[key] > best[key] : hour[key] < best[key]) ? hour : best), hours[0]);
+
+function uvLevel(uv) {
+    if (uv >= 11) return 'extreme';
+    if (uv >= 8) return 'very high';
+    if (uv >= 6) return 'high';
+    return 'moderate';
+}
+
+// Plain-language outlook for the next hours: rain, temperature, wind and (by day) UV.
+function buildOutlook({ now, hourly, offset }) {
+    const at = (hour) => formatLocalTime(hour.time, offset);
     const upcoming = hourly.filter((hour) => hour.time > now.time);
+    const next12 = upcoming.slice(0, 12);
+    if (!next12.length) return [];
+    const lines = [];
+
+    // Rain
     const isWet = (hour) => hour.chance >= 50 || hour.precipitation >= 0.2;
     const rainingNow = now.precipitation > 0 || WET.has(describe(now.code).kind);
+    let rain;
     if (rainingNow) {
         const dry = upcoming.find((hour) => !isWet(hour));
-        return dry
-            ? `Rain should ease around ${formatLocalTime(dry.time, offset)}`
-            : 'Rain is likely to continue for the next few hours';
+        rain = dry ? `Rain should ease around ${at(dry)}` : 'Rain is likely to continue for the next few hours';
+    } else {
+        const wet = upcoming.find(isWet);
+        if (!wet) {
+            rain = 'No rain expected in the next 24 hours';
+        } else {
+            const total = upcoming.reduce((sum, hour) => sum + hour.precipitation, 0);
+            rain = `Rain ${wet.chance >= 50 ? 'likely' : 'possible'} around ${at(wet)} (${wet.chance}%)` +
+                (total >= 0.1 ? ` · ${formatMm(total)} expected in 24h` : '');
+        }
     }
-    const wet = upcoming.find(isWet);
-    if (!wet) return 'No rain expected in the next 24 hours';
-    const total = upcoming.reduce((sum, hour) => sum + hour.precipitation, 0);
-    const likelihood = wet.chance >= 50 ? 'likely' : 'possible';
-    return `Rain ${likelihood} around ${formatLocalTime(wet.time, offset)} (${wet.chance}%)` +
-        (total >= 0.1 ? ` · ${formatMm(total)} expected in 24h` : '');
+    lines.push({ icon: 'umbrella', text: rain });
+
+    // Temperature trend over the next 12 hours
+    // Look a bit further for the warm-up so overnight readings point to tomorrow's afternoon high.
+    const warmest = extreme(upcoming.slice(0, 18), 'temp', true);
+    const coolest = extreme(next12, 'temp', false);
+    let temp;
+    if (warmest.temp - now.temp >= 2) temp = `Warming to ${Math.round(warmest.temp)}° by ${at(warmest)}`;
+    else if (now.temp - coolest.temp >= 2) temp = `Cooling to ${Math.round(coolest.temp)}° by ${at(coolest)}`;
+    else temp = `Steady around ${Math.round(now.temp)}° for the next few hours`;
+    lines.push({ icon: 'thermometer', text: temp });
+
+    // Wind: strongest gust in the next 12 hours
+    const gustiest = extreme(next12, 'gust', true);
+    const gust = gustiest.gust.toFixed(0);
+    let wind;
+    if (gustiest.gust >= 10) wind = `Gusty winds, up to ${gust} m/s around ${at(gustiest)}`;
+    else if (gustiest.gust >= 6) wind = `Breezy at times, gusts up to ${gust} m/s`;
+    else wind = `Light winds, gusts under ${Math.max(1, Math.ceil(gustiest.gust))} m/s`;
+    lines.push({ icon: 'wind', text: wind });
+
+    // UV: only worth mentioning in daylight hours ahead
+    const strongest = extreme(next12, 'uv', true);
+    if (strongest.uv >= 3) {
+        const value = Math.round(strongest.uv);
+        lines.push({
+            icon: 'sun',
+            text: `UV ${uvLevel(strongest.uv)} (${value}) around ${at(strongest)}` + (value >= 6 ? ' · use sun protection' : '')
+        });
+    }
+
+    return lines;
 }
 
 function CurrentWeather({ weather }) {
@@ -121,10 +171,14 @@ function CurrentWeather({ weather }) {
                 </div>
             </div>
 
-            <p className="outlook">
-                <Icon name="umbrella" size={16} />
-                <span>{rainOutlook(weather)}</span>
-            </p>
+            <ul className="outlook" aria-label="Outlook for the next hours">
+                {buildOutlook(weather).map((line) => (
+                    <li key={line.icon}>
+                        <Icon name={line.icon} size={16} />
+                        <span>{line.text}</span>
+                    </li>
+                ))}
+            </ul>
 
             <SunArc sunrise={today.sunrise} sunset={today.sunset} now={now.time} offset={offset} />
         </article>

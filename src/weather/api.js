@@ -10,7 +10,10 @@ const CURRENT = [
     'temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'is_day', 'precipitation',
     'weather_code', 'cloud_cover', 'pressure_msl', 'wind_speed_10m', 'wind_direction_10m', 'visibility'
 ];
-const HOURLY = ['temperature_2m', 'weather_code', 'is_day', 'precipitation', 'precipitation_probability'];
+const HOURLY = [
+    'temperature_2m', 'weather_code', 'is_day', 'precipitation', 'precipitation_probability',
+    'wind_speed_10m', 'wind_gusts_10m', 'uv_index'
+];
 const DAILY = [
     'weather_code', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum',
     'precipitation_probability_max', 'sunrise', 'sunset'
@@ -47,7 +50,10 @@ export async function getWeather(place, signal) {
         code: h.weather_code[i],
         isDay: h.is_day[i] === 1,
         precipitation: h.precipitation[i] ?? 0,
-        chance: h.precipitation_probability[i] ?? 0
+        chance: h.precipitation_probability[i] ?? 0,
+        wind: h.wind_speed_10m[i] ?? 0,
+        gust: h.wind_gusts_10m[i] ?? 0,
+        uv: h.uv_index[i] ?? 0
     }));
     const days = d.time.map((time, i) => ({
         time,
