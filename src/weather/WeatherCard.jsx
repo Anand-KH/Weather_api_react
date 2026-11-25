@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import Icon from './Icon';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -103,8 +104,30 @@ function CurrentWeather({ weather }) {
     );
 }
 
-export function Conditions({ weather }) {
+function formatUpdated(fetchedAt, now) {
+    const minutes = Math.floor((now - fetchedAt) / 60000);
+    if (minutes < 1) return 'Updated just now';
+    if (minutes < 60) return `Updated ${minutes} min ago`;
+    return `Updated ${Math.floor(minutes / 60)} h ago`;
+}
+
+// Re-render every 30s so "Updated N min ago" stays accurate.
+function useNow(interval = 30000) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), interval);
+        return () => clearInterval(timer);
+    }, [interval]);
+    return now;
+}
+
+export function Conditions({ weather, forecast, fetchedAt }) {
     const { main, wind, clouds, visibility, rain } = weather;
+    const now = useNow();
+    // OpenWeather only includes `rain` while it is raining; it may report a 1h or 3h total.
+    const rainLastHour = rain?.['1h'] ?? (rain?.['3h'] != null ? rain['3h'] / 3 : null);
+    const nextSlot = forecast?.list?.[0];
+    const rainChance = nextSlot ? `${Math.round((nextSlot.pop ?? 0) * 100)}%` : '—';
     const windDirection = wind.deg == null ? '' : ` ${COMPASS[Math.round(wind.deg / 45) % 8]}`;
     const metrics = [
         { label: 'Feels like', value: `${Math.round(main.feels_like ?? main.temp)}°`, icon: 'thermometer' },
@@ -113,15 +136,19 @@ export function Conditions({ weather }) {
         { label: 'Pressure', value: `${main.pressure} hPa`, icon: 'gauge' },
         { label: 'Visibility', value: visibility == null ? '—' : `${(visibility / 1000).toFixed(1)} km`, icon: 'eye' },
         { label: 'Cloud cover', value: clouds?.all == null ? '—' : `${clouds.all}%`, icon: 'cloud' },
-        { label: 'Rain (1h)', value: rain?.['1h'] == null ? '0 mm' : `${rain['1h']} mm`, icon: 'rain' },
-        { label: 'High / low', value: `${Math.round(main.temp_max)}° / ${Math.round(main.temp_min)}°`, icon: 'range' }
+        { label: 'Rain (last 1h)', value: rainLastHour == null ? '0 mm' : `${+rainLastHour.toFixed(2)} mm`, icon: 'rain' },
+        { label: 'Rain chance (3h)', value: rainChance, icon: 'umbrella' }
     ];
 
     return (
         <section className="panel conditions" aria-labelledby="details-heading">
             <div className="panel-heading">
                 <h2 id="details-heading">Today’s conditions</h2>
-                <span className="live-badge"><span className="live-dot" aria-hidden="true" />Live</span>
+                {fetchedAt && (
+                    <span className="live-badge" title={new Date(fetchedAt).toLocaleTimeString()}>
+                        <span className="live-dot" aria-hidden="true" />{formatUpdated(fetchedAt, now)}
+                    </span>
+                )}
             </div>
             <div className="metrics-grid">
                 {metrics.map((metric) => (

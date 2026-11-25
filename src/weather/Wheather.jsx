@@ -6,6 +6,8 @@ import { getCurrentWeather, getForecast, reverseGeocode } from './api';
 import { getSky } from './sky';
 
 const DEFAULT_CITY = 'Bangalore';
+// Refresh the shown location this often, and when the tab becomes visible with older data.
+const REFRESH_MS = 10 * 60 * 1000;
 
 const GEO_ERRORS = {
     1: 'Location access was denied. Allow it in your browser settings, or search for a city.',
@@ -20,9 +22,14 @@ function Wheather() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [locating, setLocating] = useState(false);
+    const [fetchedAt, setFetchedAt] = useState(null);
     const controllerRef = useRef(null);
+    // The place currently shown (coordinates + name), so refreshes reload the same spot.
+    const shownRef = useRef(null);
+    const fetchedAtRef = useRef(0);
+    const inFlightRef = useRef(false);
 
-    const load = useCallback(async (location) => {
+    const load = useCallback(async (location, { silent = false } = {}) => {
         if (location.q !== undefined && !location.q) {
             setError('Enter a city to search for.');
             return null;
@@ -32,9 +39,12 @@ function Wheather() {
         controllerRef.current?.abort();
         const controller = new AbortController();
         controllerRef.current = controller;
+        inFlightRef.current = true;
 
-        setLoading(true);
-        setError('');
+        if (!silent) {
+            setLoading(true);
+            setError('');
+        }
 
         const [current, upcoming, place] = await Promise.allSettled([
             getCurrentWeather(location, controller.signal),
@@ -42,24 +52,51 @@ function Wheather() {
             location.reverse ? reverseGeocode(location, controller.signal) : null
         ]);
         if (controller.signal.aborted) return null;
+        inFlightRef.current = false;
 
         if (current.status === 'fulfilled') {
             // Prefer a known place name over OpenWeather's nearest-station label.
             const name = location.name || (place.status === 'fulfilled' && place.value) || current.value.name;
             current.value = { ...current.value, name };
             setWeather(current.value);
-            // The forecast is a bonus: if only it fails, still show current conditions.
-            setForecast(upcoming.status === 'fulfilled' ? upcoming.value : null);
-        } else {
+            // The forecast is a bonus: if only it fails, still show current conditions
+            // (a failed background refresh keeps the previous forecast).
+            if (upcoming.status === 'fulfilled') setForecast(upcoming.value);
+            else if (!silent) setForecast(null);
+            shownRef.current = { lat: current.value.coord.lat, lon: current.value.coord.lon, name };
+            fetchedAtRef.current = Date.now();
+            setFetchedAt(fetchedAtRef.current);
+            setError('');
+        } else if (!silent) {
             setError(current.reason?.message || 'Unable to load weather data.');
         }
-        setLoading(false);
+        if (!silent) setLoading(false);
         return current.status === 'fulfilled' ? current.value : null;
     }, []);
 
     useEffect(() => {
         load({ q: DEFAULT_CITY });
         return () => controllerRef.current?.abort();
+    }, [load]);
+
+    // Keep the data fresh: check every minute while visible, and catch up when the tab is reopened.
+    useEffect(() => {
+        const refresh = () => {
+            // Never interrupt a search the user just started.
+            if (!shownRef.current || document.hidden || inFlightRef.current) return;
+            if (Date.now() - fetchedAtRef.current < REFRESH_MS - 5000) return;
+            // Mark the attempt now so a slow response can't trigger a second refresh.
+            fetchedAtRef.current = Date.now();
+            load(shownRef.current, { silent: true });
+        };
+        const timer = setInterval(refresh, 60 * 1000);
+        document.addEventListener('visibilitychange', refresh);
+        window.addEventListener('focus', refresh);
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', refresh);
+            window.removeEventListener('focus', refresh);
+        };
     }, [load]);
 
     const handleLocate = () => {
@@ -117,14 +154,21 @@ function Wheather() {
                                 {forecast && <DailyForecast forecast={forecast} now={weather.dt} />}
                             </div>
                             <div className="dashboard-column">
-                                <Conditions weather={weather} />
+                                <Conditions weather={weather} forecast={forecast} fetchedAt={fetchedAt} />
                                 {forecast && <HourlyForecast forecast={forecast} />}
                             </div>
                         </div>
                     )}
                 </section>
 
-                <footer className="app-footer">Weather data by OpenWeather · Place names © OpenStreetMap contributors</footer>
+                <footer className="app-footer">
+                    <span>© {new Date().getFullYear()} Skycast</span>
+                    <span className="footer-credits">
+                        <span className="credit">Weather data by <a href="https://openweathermap.org/" target="_blank" rel="noreferrer">OpenWeather</a></span>
+                        <span aria-hidden="true"> · </span>
+                        <span className="credit">Maps &amp; places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></span>
+                    </span>
+                </footer>
             </div>
         </main>
     );
