@@ -502,10 +502,8 @@ input {
 }
 
 .condition-icon {
-  width: 92px;
-  height: 92px;
-  margin: -12px -8px -6px 0;
-  object-fit: contain;
+  display: block;
+  margin: -6px -4px 2px 0;
   filter: drop-shadow(0 8px 16px rgba(0, 0, 0, .18));
 }
 
@@ -674,6 +672,10 @@ input {
   white-space: nowrap;
 }
 
+.metric-note {
+  color: var(--text-faint);
+}
+
 .metric-value {
   overflow: hidden;
   font-size: 17px;
@@ -696,16 +698,19 @@ input {
   background: linear-gradient(160deg, #4f9be8, #8cc8f2);
 }
 
-.forecast-icon img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transform: scale(1.45);
+.forecast-icon svg {
+  display: block;
+}
+
+/* Light-blue drops vanish on the blue circle; use a deep blue there. */
+.forecast-icon {
+  --weather-drop: #134a8e;
+  --weather-snow: #134a8e;
 }
 
 .hourly-list {
   display: grid;
-  grid-auto-columns: minmax(60px, 1fr);
+  grid-auto-columns: 60px;
   grid-auto-flow: column;
   gap: 4px;
   margin: 0 -6px;
@@ -720,8 +725,18 @@ input {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 4px;
+  padding: 8px 4px;
   scroll-snap-align: start;
+}
+
+.hourly-item.is-now {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.hourly-item.is-now .hourly-time {
+  color: var(--accent);
+  font-weight: 650;
 }
 
 .hourly-time {
@@ -752,7 +767,7 @@ input {
 
 .daily-item {
   display: grid;
-  grid-template-columns: 52px 34px 34px 30px minmax(50px, 1fr) 30px;
+  grid-template-columns: 52px 34px 52px 30px minmax(50px, 1fr) 30px;
   align-items: center;
   gap: 10px;
   padding: 7px 0;
@@ -772,6 +787,18 @@ input {
 .daily-item .forecast-icon {
   width: 34px;
   height: 34px;
+}
+
+.daily-rain {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.daily-mm {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .daily-day {
@@ -892,7 +919,7 @@ input {
   }
 
   .daily-item {
-    grid-template-columns: 46px 34px 30px 28px minmax(40px, 1fr) 28px;
+    grid-template-columns: 44px 34px 46px 28px minmax(36px, 1fr) 28px;
     gap: 6px;
   }
 

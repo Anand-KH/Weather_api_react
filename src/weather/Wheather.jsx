@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import CurrentWeather, { Conditions } from './WeatherCard';
 import { DailyForecast, HourlyForecast } from './Forecast';
 import CitySearch from './CitySearch';
-import { getCurrentWeather, getForecast, reverseGeocode } from './api';
-import { getSky } from './sky';
+import { DEFAULT_PLACE, findPlace, getWeather, reverseGeocode } from './api';
+import { getSky } from './codes';
 
-const DEFAULT_CITY = 'Bangalore';
 // Refresh the shown location this often, and when the tab becomes visible with older data.
 const REFRESH_MS = 10 * 60 * 1000;
 
@@ -16,22 +15,25 @@ const GEO_ERRORS = {
 };
 
 function Wheather() {
-    const [query, setQuery] = useState(DEFAULT_CITY);
+    const [query, setQuery] = useState(DEFAULT_PLACE.name);
     const [weather, setWeather] = useState(null);
-    const [forecast, setForecast] = useState(null);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [locating, setLocating] = useState(false);
     const [fetchedAt, setFetchedAt] = useState(null);
     const controllerRef = useRef(null);
-    // The place currently shown (coordinates + name), so refreshes reload the same spot.
+    // The place currently shown ({ lat, lon, name, country }), so refreshes reload the same spot.
     const shownRef = useRef(null);
     const fetchedAtRef = useRef(0);
     const inFlightRef = useRef(false);
 
+    // `location` is one of:
+    //   { q: 'Koramangala' }                  typed text, resolved to the best matching place
+    //   { lat, lon, name, country }            a known place (suggestion, default, refresh)
+    //   { lat, lon, reverse: true }            device location, name looked up from coordinates
     const load = useCallback(async (location, { silent = false } = {}) => {
         if (location.q !== undefined && !location.q) {
-            setError('Enter a city to search for.');
+            setError('Enter a place to search for.');
             return null;
         }
 
@@ -46,36 +48,47 @@ function Wheather() {
             setError('');
         }
 
-        const [current, upcoming, place] = await Promise.allSettled([
-            getCurrentWeather(location, controller.signal),
-            getForecast(location, controller.signal),
-            location.reverse ? reverseGeocode(location, controller.signal) : null
-        ]);
-        if (controller.signal.aborted) return null;
-        inFlightRef.current = false;
+        try {
+            let place;
+            let data;
+            if (location.q) {
+                place = await findPlace(location.q, shownRef.current, controller.signal);
+                data = await getWeather(place, controller.signal);
+            } else if (location.reverse) {
+                const [named, result] = await Promise.all([
+                    reverseGeocode(location, controller.signal).catch(() => null),
+                    getWeather(location, controller.signal)
+                ]);
+                place = { lat: location.lat, lon: location.lon, ...(named ?? { name: 'Your location' }) };
+                data = result;
+            } else {
+                place = location;
+                data = await getWeather(place, controller.signal);
+            }
+            if (controller.signal.aborted) return null;
 
-        if (current.status === 'fulfilled') {
-            // Prefer a known place name over OpenWeather's nearest-station label.
-            const name = location.name || (place.status === 'fulfilled' && place.value) || current.value.name;
-            current.value = { ...current.value, name };
-            setWeather(current.value);
-            // The forecast is a bonus: if only it fails, still show current conditions
-            // (a failed background refresh keeps the previous forecast).
-            if (upcoming.status === 'fulfilled') setForecast(upcoming.value);
-            else if (!silent) setForecast(null);
-            shownRef.current = { lat: current.value.coord.lat, lon: current.value.coord.lon, name };
+            const shown = { ...data, place: { ...data.place, name: place.name, country: place.country } };
+            setWeather(shown);
+            shownRef.current = { lat: place.lat, lon: place.lon, name: place.name, country: place.country };
             fetchedAtRef.current = Date.now();
             setFetchedAt(fetchedAtRef.current);
             setError('');
-        } else if (!silent) {
-            setError(current.reason?.message || 'Unable to load weather data.');
+            return shown;
+        } catch (loadError) {
+            if (controller.signal.aborted) return null;
+            // A failed background refresh keeps showing the previous data.
+            if (!silent) setError(loadError.message || 'Unable to load weather data.');
+            return null;
+        } finally {
+            if (!controller.signal.aborted) {
+                inFlightRef.current = false;
+                if (!silent) setLoading(false);
+            }
         }
-        if (!silent) setLoading(false);
-        return current.status === 'fulfilled' ? current.value : null;
     }, []);
 
     useEffect(() => {
-        load({ q: DEFAULT_CITY });
+        load(DEFAULT_PLACE);
         return () => controllerRef.current?.abort();
     }, [load]);
 
@@ -110,7 +123,7 @@ function Wheather() {
             async ({ coords }) => {
                 setLocating(false);
                 const data = await load({ lat: coords.latitude, lon: coords.longitude, reverse: true });
-                if (data) setQuery(data.name);
+                if (data) setQuery(data.place.name);
             },
             (geoError) => {
                 setLocating(false);
@@ -135,7 +148,7 @@ function Wheather() {
                         onLocate={handleLocate}
                         loading={loading}
                         locating={locating}
-                        near={weather?.coord}
+                        near={weather?.place}
                     />
                 </header>
 
@@ -151,11 +164,11 @@ function Wheather() {
                         <div className="dashboard">
                             <div className="dashboard-column">
                                 <CurrentWeather weather={weather} />
-                                {forecast && <DailyForecast forecast={forecast} now={weather.dt} />}
+                                <DailyForecast weather={weather} />
                             </div>
                             <div className="dashboard-column">
-                                <Conditions weather={weather} forecast={forecast} fetchedAt={fetchedAt} />
-                                {forecast && <HourlyForecast forecast={forecast} />}
+                                <Conditions weather={weather} fetchedAt={fetchedAt} />
+                                <HourlyForecast weather={weather} />
                             </div>
                         </div>
                     )}
@@ -164,7 +177,7 @@ function Wheather() {
                 <footer className="app-footer">
                     <span>© {new Date().getFullYear()} Skycast</span>
                     <span className="footer-credits">
-                        <span className="credit">Weather data by <a href="https://openweathermap.org/" target="_blank" rel="noreferrer">OpenWeather</a></span>
+                        <span className="credit">Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0)</span>
                         <span aria-hidden="true"> · </span>
                         <span className="credit">Maps &amp; places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></span>
                     </span>

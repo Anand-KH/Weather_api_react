@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import Icon from './Icon';
+import WeatherIcon from './WeatherIcon';
+import { describe } from './codes';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
-function formatLocalTime(timestamp, timezoneOffset) {
+// Shift a unix timestamp by the place's UTC offset so UTC getters return local wall-clock values.
+export const toLocal = (timestamp, offset) => new Date((timestamp + offset) * 1000);
+
+export function formatLocalTime(timestamp, offset) {
     if (!timestamp) return '--:--';
-    const localDate = new Date((timestamp + timezoneOffset) * 1000);
-    return localDate.toISOString().slice(11, 16);
+    return toLocal(timestamp, offset).toISOString().slice(11, 16);
 }
 
 function formatDuration(seconds) {
@@ -15,7 +19,9 @@ function formatDuration(seconds) {
     return `${hours}h ${minutes}m`;
 }
 
-function SunArc({ sunrise, sunset, now, timezone }) {
+const formatMm = (mm) => `${mm >= 10 ? Math.round(mm) : +mm.toFixed(1)} mm`;
+
+function SunArc({ sunrise, sunset, now, offset }) {
     if (!sunrise || !sunset) return null;
 
     // Ellipse from (20,100) to (280,100), rx 130, ry 80, centred at (150,100).
@@ -32,10 +38,10 @@ function SunArc({ sunrise, sunset, now, timezone }) {
         <div className="sun-arc">
             <div className="sun-time">
                 <span>Sunrise</span>
-                <strong>{formatLocalTime(sunrise, timezone)}</strong>
+                <strong>{formatLocalTime(sunrise, offset)}</strong>
             </div>
             <div className="sun-arc-graphic">
-                <svg viewBox="0 0 300 108" role="img" aria-label={`Sunrise ${formatLocalTime(sunrise, timezone)}, sunset ${formatLocalTime(sunset, timezone)}. ${status}.`}>
+                <svg viewBox="0 0 300 108" role="img" aria-label={`Sunrise ${formatLocalTime(sunrise, offset)}, sunset ${formatLocalTime(sunset, offset)}. ${status}.`}>
                     <path className="sun-arc-track" d="M20 100 A130 80 0 0 1 280 100" />
                     {isUp && progress > 0 && (
                         <path className="sun-arc-progress" d={`M20 100 A130 80 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}`} />
@@ -52,16 +58,15 @@ function SunArc({ sunrise, sunset, now, timezone }) {
             </div>
             <div className="sun-time sun-time-end">
                 <span>Sunset</span>
-                <strong>{formatLocalTime(sunset, timezone)}</strong>
+                <strong>{formatLocalTime(sunset, offset)}</strong>
             </div>
         </div>
     );
 }
 
 function CurrentWeather({ weather }) {
-    const { name, coord, weather: conditions, main, sys, timezone = 0, dt } = weather;
-    const condition = conditions[0];
-    const dateLabel = new Date((dt + timezone) * 1000).toLocaleDateString('en', {
+    const { place, now, today, offset } = weather;
+    const dateLabel = toLocal(now.time, offset).toLocaleDateString('en', {
         weekday: 'long',
         month: 'long',
         day: 'numeric',
@@ -69,37 +74,33 @@ function CurrentWeather({ weather }) {
     });
 
     return (
-        <article className="current-weather" aria-label={`Current weather in ${name}`}>
+        <article className="current-weather" aria-label={`Current weather in ${place.name}`}>
             <div className="current-heading">
                 <div>
-                    <h2>{name}<span className="country-code">{sys.country}</span></h2>
-                    <p className="current-date">{dateLabel} · {formatLocalTime(dt, timezone)} local</p>
+                    <h2>{place.name}{place.country && <span className="country-code">{place.country}</span>}</h2>
+                    <p className="current-date">{dateLabel} · {formatLocalTime(now.time, offset)} local</p>
                 </div>
                 <div className="coordinates">
                     <Icon name="pin" size={14} />
                     <span>
-                        {Math.abs(coord.lat).toFixed(2)}°{coord.lat >= 0 ? 'N' : 'S'}{' '}
-                        {Math.abs(coord.lon).toFixed(2)}°{coord.lon >= 0 ? 'E' : 'W'}
+                        {Math.abs(place.lat).toFixed(2)}°{place.lat >= 0 ? 'N' : 'S'}{' '}
+                        {Math.abs(place.lon).toFixed(2)}°{place.lon >= 0 ? 'E' : 'W'}
                     </span>
                 </div>
             </div>
 
             <div className="temperature-row">
-                <div className="temperature">{Math.round(main.temp)}<span>°C</span></div>
+                <div className="temperature">{Math.round(now.temp)}<span>°C</span></div>
                 <div className="condition">
-                    <img
-                        src={`https://openweathermap.org/img/wn/${condition.icon}@4x.png`}
-                        alt=""
-                        className="condition-icon"
-                    />
-                    <span className="condition-text">{condition.description}</span>
+                    <WeatherIcon code={now.code} isDay={now.isDay} className="condition-icon" size={84} />
+                    <span className="condition-text">{describe(now.code).label}</span>
                     <span className="condition-range">
-                        H {Math.round(main.temp_max)}° · L {Math.round(main.temp_min)}°
+                        H {Math.round(today.max)}° · L {Math.round(today.min)}°
                     </span>
                 </div>
             </div>
 
-            <SunArc sunrise={sys.sunrise} sunset={sys.sunset} now={dt} timezone={timezone} />
+            <SunArc sunrise={today.sunrise} sunset={today.sunset} now={now.time} offset={offset} />
         </article>
     );
 }
@@ -121,23 +122,19 @@ function useNow(interval = 30000) {
     return now;
 }
 
-export function Conditions({ weather, forecast, fetchedAt }) {
-    const { main, wind, clouds, visibility, rain } = weather;
-    const now = useNow();
-    // OpenWeather only includes `rain` while it is raining; it may report a 1h or 3h total.
-    const rainLastHour = rain?.['1h'] ?? (rain?.['3h'] != null ? rain['3h'] / 3 : null);
-    const nextSlot = forecast?.list?.[0];
-    const rainChance = nextSlot ? `${Math.round((nextSlot.pop ?? 0) * 100)}%` : '—';
-    const windDirection = wind.deg == null ? '' : ` ${COMPASS[Math.round(wind.deg / 45) % 8]}`;
+export function Conditions({ weather, fetchedAt }) {
+    const { now, today } = weather;
+    const clock = useNow();
+    const windDirection = now.windDeg == null ? '' : ` ${COMPASS[Math.round(now.windDeg / 45) % 8]}`;
     const metrics = [
-        { label: 'Feels like', value: `${Math.round(main.feels_like ?? main.temp)}°`, icon: 'thermometer' },
-        { label: 'Humidity', value: `${main.humidity}%`, icon: 'droplet' },
-        { label: 'Wind', value: `${wind.speed} m/s${windDirection}`, icon: 'wind' },
-        { label: 'Pressure', value: `${main.pressure} hPa`, icon: 'gauge' },
-        { label: 'Visibility', value: visibility == null ? '—' : `${(visibility / 1000).toFixed(1)} km`, icon: 'eye' },
-        { label: 'Cloud cover', value: clouds?.all == null ? '—' : `${clouds.all}%`, icon: 'cloud' },
-        { label: 'Rain (last 1h)', value: rainLastHour == null ? '0 mm' : `${+rainLastHour.toFixed(2)} mm`, icon: 'rain' },
-        { label: 'Rain chance (3h)', value: rainChance, icon: 'umbrella' }
+        { label: 'Feels like', value: `${Math.round(now.feelsLike)}°`, icon: 'thermometer' },
+        { label: 'Humidity', value: `${now.humidity}%`, icon: 'droplet' },
+        { label: 'Wind', value: `${now.windSpeed.toFixed(1)} m/s${windDirection}`, icon: 'wind' },
+        { label: 'Pressure', value: `${Math.round(now.pressure)} hPa`, icon: 'gauge' },
+        { label: 'Visibility', value: now.visibility == null ? '—' : `${(now.visibility / 1000).toFixed(1)} km`, icon: 'eye' },
+        { label: 'Cloud cover', value: `${now.cloudCover}%`, icon: 'cloud' },
+        { label: 'Rain today', value: formatMm(today.rainSoFar), icon: 'rain', note: 'so far' },
+        { label: 'Rain chance', value: `${today.chanceNext3h}%`, icon: 'umbrella', note: '3h' }
     ];
 
     return (
@@ -146,7 +143,7 @@ export function Conditions({ weather, forecast, fetchedAt }) {
                 <h2 id="details-heading">Today’s conditions</h2>
                 {fetchedAt && (
                     <span className="live-badge" title={new Date(fetchedAt).toLocaleTimeString()}>
-                        <span className="live-dot" aria-hidden="true" />{formatUpdated(fetchedAt, now)}
+                        <span className="live-dot" aria-hidden="true" />{formatUpdated(fetchedAt, clock)}
                     </span>
                 )}
             </div>
@@ -154,7 +151,10 @@ export function Conditions({ weather, forecast, fetchedAt }) {
                 {metrics.map((metric) => (
                     <article className="metric-card" key={metric.label}>
                         <span className="metric-icon"><Icon name={metric.icon} size={18} /></span>
-                        <span className="metric-label">{metric.label}</span>
+                        <span className="metric-label">
+                            {metric.label}
+                            {metric.note && <span className="metric-note"> · {metric.note}</span>}
+                        </span>
                         <strong className="metric-value">{metric.value}</strong>
                     </article>
                 ))}

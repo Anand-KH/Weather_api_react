@@ -65,7 +65,7 @@ function CitySearch({ value, onChange, onSearch, onLocate, loading, locating, ne
     const choose = (city) => {
         finishSearch();
         onChange(city.label);
-        onSearch({ lat: city.lat, lon: city.lon, name: city.name });
+        onSearch({ lat: city.lat, lon: city.lon, name: city.name, country: city.country });
     };
 
     const handleSubmit = (event) => {
