@@ -1,35 +1,18 @@
 import WeatherIcon from './WeatherIcon';
 import { describe } from './codes';
-import { formatLocalTime, toLocal } from './WeatherCard';
+import { toLocal } from './WeatherCard';
+import HourlyChart from './HourlyChart';
 
 const formatMm = (mm) => `${mm >= 10 ? Math.round(mm) : +mm.toFixed(1)} mm`;
 
 export function HourlyForecast({ weather }) {
-    const { hourly, offset } = weather;
-
     return (
         <section className="panel hourly-card" aria-labelledby="hourly-heading">
             <div className="panel-heading">
                 <h2 id="hourly-heading">Next 24 hours</h2>
-                <span className="panel-note">Scroll for more →</span>
+                <span className="panel-note">Hover or tap for details</span>
             </div>
-            <ol className="hourly-list">
-                {hourly.map((hour, index) => (
-                    <li key={hour.time} className={index === 0 ? 'hourly-item is-now' : 'hourly-item'}>
-                        <span className="hourly-time">{index === 0 ? 'Now' : formatLocalTime(hour.time, offset)}</span>
-                        <span className="forecast-icon">
-                            <WeatherIcon code={hour.code} isDay={hour.isDay} size={30} />
-                        </span>
-                        <strong className="hourly-temp">{Math.round(hour.temp)}°</strong>
-                        <span
-                            className="hourly-pop"
-                            title={hour.precipitation > 0 ? `${formatMm(hour.precipitation)} expected` : undefined}
-                        >
-                            {hour.chance >= 10 ? `${hour.chance}%` : ' '}
-                        </span>
-                    </li>
-                ))}
-            </ol>
+            <HourlyChart hours={weather.hourly} offset={weather.offset} />
         </section>
     );
 }

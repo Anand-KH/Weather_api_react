@@ -830,6 +830,182 @@ input {
   background: linear-gradient(90deg, #5eb5f7, #ffb84d);
 }
 
+/* ---------- Hourly chart ---------- */
+
+:root {
+  --chart-temp: #d97706;
+  --chart-rain: #2f80ed;
+  --chart-grid: rgba(20, 40, 60, .12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart-temp: #c97f14;
+    --chart-rain: #4a97e6;
+    --chart-grid: rgba(255, 255, 255, .12);
+  }
+}
+
+.hourly-chart {
+  position: relative;
+}
+
+.hourly-ticks {
+  position: relative;
+  height: 58px;
+}
+
+.hourly-tick {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(-50%);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hourly-tick.is-now {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.hourly-tick .forecast-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.hourly-plot {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+  border-radius: 12px;
+}
+
+.hourly-plot:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  outline-offset: 4px;
+}
+
+.hourly-plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.temp-line {
+  fill: none;
+  stroke: var(--chart-temp);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.temp-area {
+  fill: var(--chart-temp);
+  opacity: .1;
+}
+
+.temp-dot {
+  fill: var(--chart-temp);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.rain-bar {
+  fill: var(--chart-rain);
+}
+
+.chart-baseline {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.chart-label {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-caption {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.chart-crosshair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text-faint);
+  pointer-events: none;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: -6px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip-time {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tooltip-row strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.key {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 2px;
+}
+
+.key-temp { background: var(--chart-temp); }
+.key-rain { background: var(--chart-rain); height: 6px; }
+
+/* Rain outlook line on the main card */
+.outlook {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .12);
+  color: rgba(255, 255, 255, .92);
+  font-size: 14px;
+}
+
+.outlook svg {
+  flex: none;
+}
+
 /* ---------- Motion ---------- */
 
 @keyframes rise {

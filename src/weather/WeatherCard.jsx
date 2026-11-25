@@ -64,6 +64,27 @@ function SunArc({ sunrise, sunset, now, offset }) {
     );
 }
 
+const WET = new Set(['drizzle', 'rain', 'storm', 'snow']);
+
+// One plain sentence about rain in the coming hours, from the hourly forecast.
+function rainOutlook({ now, hourly, offset }) {
+    const upcoming = hourly.filter((hour) => hour.time > now.time);
+    const isWet = (hour) => hour.chance >= 50 || hour.precipitation >= 0.2;
+    const rainingNow = now.precipitation > 0 || WET.has(describe(now.code).kind);
+    if (rainingNow) {
+        const dry = upcoming.find((hour) => !isWet(hour));
+        return dry
+            ? `Rain should ease around ${formatLocalTime(dry.time, offset)}`
+            : 'Rain is likely to continue for the next few hours';
+    }
+    const wet = upcoming.find(isWet);
+    if (!wet) return 'No rain expected in the next 24 hours';
+    const total = upcoming.reduce((sum, hour) => sum + hour.precipitation, 0);
+    const likelihood = wet.chance >= 50 ? 'likely' : 'possible';
+    return `Rain ${likelihood} around ${formatLocalTime(wet.time, offset)} (${wet.chance}%)` +
+        (total >= 0.1 ? ` · ${formatMm(total)} expected in 24h` : '');
+}
+
 function CurrentWeather({ weather }) {
     const { place, now, today, offset } = weather;
     const dateLabel = toLocal(now.time, offset).toLocaleDateString('en', {
@@ -99,6 +120,11 @@ function CurrentWeather({ weather }) {
                     </span>
                 </div>
             </div>
+
+            <p className="outlook">
+                <Icon name="umbrella" size={16} />
+                <span>{rainOutlook(weather)}</span>
+            </p>
 
             <SunArc sunrise={today.sunrise} sunset={today.sunset} now={now.time} offset={offset} />
         </article>
