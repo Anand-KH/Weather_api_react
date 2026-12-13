@@ -1,70 +1,52 @@
 # Skycast Weather Dashboard
 
-A responsive weather dashboard built with React and the OpenWeather Current
-Weather API. Search for a city to view current conditions and details including
-temperature, feels-like temperature, humidity, wind, pressure, visibility,
-cloud cover, rain, sunrise, and sunset.
+A responsive weather dashboard built with React 19 and Vite. Search any city or use
+your current location to see current conditions, an hourly chart, a 7-day forecast,
+air quality, and a plain-language outlook for the day.
 
-## Requirements
+**Live demo:** https://weather-react.surge.sh/
 
-- Node.js and npm
-- An API key from [OpenWeather](https://openweathermap.org/api)
+## Features
 
-## Setup
+- City search with suggestions, plus "use my location" through the browser's geolocation.
+- Current conditions: temperature, feels-like, humidity, wind, pressure, visibility,
+  cloud cover, UV index, and a sunrise-to-sunset arc.
+- Hourly forecast chart for the next 24 hours. Select a day in the 7-day list to see its hours.
+- 7-day forecast with highs, lows, and chance of rain.
+- Air quality (US AQI, PM2.5, PM10).
+- A plain-language outlook: rain timing for the next 2 hours, temperature, wind, UV, air
+  quality, and how today compares with the 10-year average for this week.
+- Layout that adapts from phone to desktop, with accessible labels on charts and controls.
 
-1. Install project dependencies:
+Loads Bengaluru by default.
 
-   ```bash
-   npm install
-   ```
+## Data sources
 
-2. Create a `.env` file in the project root, next to `package.json`.
-   Add your OpenWeather API key:
+No API key is needed. All services are free and public:
 
-   ```env
-   REACT_APP_WEATHER_API=your_openweather_api_key
-   ```
+- [Open-Meteo](https://open-meteo.com/): forecast, air quality, historical averages, and geocoding
+- [Photon](https://photon.komoot.io/): place search suggestions
+- [Nominatim](https://nominatim.openstreetmap.org/): reverse geocoding for "use my location"
 
-   Replace the placeholder with your actual key. Do not add quotes around the
-   value. The `.env.example` file is a template; Create React App does not load
-   values from that file.
+## Tech stack
 
-3. Start or restart the development server:
+React 19 · Vite · JavaScript · CSS · Fetch API with AbortController
 
-   ```bash
-   npm start
-   ```
+## Getting started
 
-   Open [http://localhost:3000](http://localhost:3000).
+Requires Node.js and npm.
 
-## Usage
+```bash
+npm install
+npm run dev
+```
 
-The dashboard initially loads weather for Bangalore. Enter another city in the
-search field and press **Search** or Enter. The layout adapts to narrow and
-wide screens.
+The app opens at http://localhost:3000.
 
 ## Available scripts
 
 | Command | Description |
 | --- | --- |
-| `npm start` | Start the development server. |
-| `npm test` | Run the tests in watch mode. |
-| `npm run build` | Create an optimized production build in `build/`. |
-
-## Troubleshooting
-
-- **Missing API key:** Confirm the file is named `.env` (not `.env.example` or
-  `.env.txt`), is in the project root, and contains the
-  `REACT_APP_WEATHER_API=...` variable. Restart the development server after
-  changing it.
-- **Invalid API key (401):** Verify the key in your OpenWeather account. Newly
-  created keys may take a short time to become active.
-- **City not found:** Check the spelling and try searching for the city name
-  again.
-
-## API key security
-
-Create React App embeds `REACT_APP_*` variables in the browser bundle. This
-approach is suitable for local development, but it does **not** keep the API
-key secret in a public deployment. For production, make weather requests
-through a backend that stores the key securely.
+| `npm run dev` / `npm start` | Start the development server |
+| `npm run build` | Create a production build in `build/` |
+| `npm run preview` | Serve the production build locally |
